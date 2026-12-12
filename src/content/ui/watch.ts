@@ -37,7 +37,8 @@ import { startWatchCard } from './watch-card';
 import { uiReducedMotion as reducedMotion } from '../motion';
 import { FilterRuntime } from '../filter-runtime';
 import { openBili } from '../navigation';
-import { ThemeWriter } from './theme-writer';
+import { fadeTheme, ThemeWriter } from './theme-writer';
+import type { BinaryTheme, SunMoon } from './sun-moon';
 import { WatchHdrController } from './watch-hdr';
 import { isCompactWatchViewport } from './watch-compact';
 import { WatchHdController } from './watch-hd';
@@ -79,6 +80,8 @@ export class WatchSkin {
   private hdr?: WatchHdrController;
   private hd?: WatchHdController;
   private music: Promise<{ open: () => void }> | null = null;
+  private musicTheme?: SunMoon;
+  private activeTheme?: SunMoon;
   private closeCoursePanels?: () => void;
 
   constructor(private settings: Settings, private kind: SkinKind | 'course' = 'watch') {
@@ -131,7 +134,7 @@ export class WatchSkin {
     const palette = createCommandPalette([
       ...watchCmds,
       { id: 'fav', title: '打开收藏夹', cat: '操作', icon: ICONS.fav, keys: ['收藏'], run: () => this.fav.open() },
-      { id: 'theme', title: '切换亮色 / 暗色', cat: '操作', icon: ICONS.moon, keys: ['主题', '夜间'], run: () => this.toggleTheme() },
+      { id: 'theme', title: '切换亮色 / 暗色', cat: '操作', icon: ICONS.moon, keys: ['主题', '夜间'], run: () => this.head.sunMoon.toggle() },
       { id: 'wallpaper-studio', title: '打开动态壁纸库', desc: '管理本地视频与 Steam 431960 动态壁纸', cat: '操作', icon: ICONS.play, keys: ['壁纸', '动态壁纸', '背景', 'wallpaper', 'steam', '431960'], run: () => { void chrome.runtime.sendMessage({ margin: 'open-wallpaper-manager' }); } },
       { id: 'settings', title: '打开设置', cat: '操作', icon: ICONS.gear, run: () => this.panel.sheet.open() },
       { id: 'home', title: '回首页', cat: '跳转', icon: ICONS.logo, run: () => { location.href = 'https://www.bilibili.com/'; } },
@@ -147,7 +150,8 @@ export class WatchSkin {
     };
     const cm = createContextMenu();
     this.head = createHeader({
-      onTheme: () => this.toggleTheme(),
+      onTheme: t => this.selectTheme(t, this.head.sunMoon),
+      onThemeReveal: fade => this.revealTheme(fade, this.head.sunMoon),
       commandOnly: kind === 'search',
       onSettings: () => this.panel.sheet.open(),
       onSearch: (q, origin) => palette.open(q, origin),
@@ -207,8 +211,8 @@ export class WatchSkin {
     if (favGrid) bindCardMenu(favGrid, cm, () => this.app, { onLater: () => later.open() });
     de.append(this.host);
 
-    this.applyTheme(false);
-    this.media.addEventListener('change', () => this.applyTheme(false));
+    this.applyTheme();
+    this.media.addEventListener('change', () => this.applyTheme());
     // 搜索页没有播放器；普通视频、番剧、列表等换皮页都运行播放器相关设置
     if (kind !== 'search' && kind !== 'course') this.watchScreen();
     if (isWatch || kind === 'live') this.watchHeaderAutoHide();
@@ -219,7 +223,7 @@ export class WatchSkin {
     if (this.kind !== 'course' || this.host.hidden === !visible) return;
     this.host.hidden = this.bgHost.hidden = !visible;
     this.head.setMsgRemind(visible && this.settings.msgRemind);
-    if (visible) this.applyTheme(false);
+    if (visible) this.applyTheme();
     else {
       this.closeCoursePanels?.();
       document.documentElement.classList.remove('margin-has-bg', 'margin-header-static');
@@ -242,7 +246,7 @@ export class WatchSkin {
       this.hd?.update(s);
     }
     this.filter.update(s);
-    if (prev.reduceMotion !== s.reduceMotion || prev.theme !== s.theme || JSON.stringify(prev.bg) !== JSON.stringify(s.bg)) this.applyTheme(false);
+    if (prev.reduceMotion !== s.reduceMotion || prev.theme !== s.theme || JSON.stringify(prev.bg) !== JSON.stringify(s.bg)) this.applyTheme();
     if (prev.webScroll !== s.webScroll || prev.wide !== s.wide || prev.autoWeb !== s.autoWeb || prev.watchHdLayout !== s.watchHdLayout) {
       this.autoDone = '';
       this.wideDone = '';
@@ -255,10 +259,15 @@ export class WatchSkin {
 
   private async openMusic(): Promise<void> {
     try {
-      this.music ??= import('./music-mode').then(module => module.createMusicMode(active => {
-        this.bg.cap(active ? 24 : 30);
-        this.screenSync?.();
-      }, () => { void this.toggleTheme(); }));
+      this.music ??= import('./music-mode').then(module => {
+        const mode = module.createMusicMode(active => {
+          this.bg.cap(active ? 24 : 30);
+          this.screenSync?.();
+        }, t => this.selectTheme(t, mode.theme), fade => this.revealTheme(fade, mode.theme));
+        this.musicTheme = mode.theme;
+        this.applyTheme();
+        return mode;
+      });
       (await this.music).open();
     } catch { this.music = null; toast(this.app, '听歌模式加载失败，请重试。'); }
   }
@@ -268,9 +277,13 @@ export class WatchSkin {
     return t === 'auto' ? (this.media.matches ? 'dark' : 'light') : t;
   }
 
-  private applyTheme(animate: boolean): void {
+  private applyTheme(fade?: number): void {
     if (this.host.hidden && this.kind === 'course') return;
-    const t = this.resolved();
+    const selected = this.resolved();
+    const control = this.activeTheme ?? this.head.sunMoon;
+    const t = control.set(selected);
+    if (control !== this.head.sunMoon) this.head.sunMoon.set(t);
+    if (this.musicTheme && control !== this.musicTheme) this.musicTheme.set(t);
     document.documentElement.dataset.marginTheme = t;
     this.app.dataset.theme = t;
     this.bgApp.dataset.theme = t;
@@ -279,19 +292,26 @@ export class WatchSkin {
     document.documentElement.classList.toggle('margin-header-static', this.settings.headerStatic);
     this.app.classList.toggle('header-static', this.settings.headerStatic);
     this.bgApp.classList.toggle('margin-reduce', this.settings.reduceMotion);
-    this.head.sunMoon.set(t, animate && !reducedMotion());
     const mode = this.settings.bg.mode;
     document.documentElement.classList.toggle('margin-has-bg', mode !== 'off');
-    this.bg.apply(this.settings.bg, t).catch(() => console.warn('[MARGIN] 背景暂时不可用')).then(() => {
+    this.bg.apply(this.settings.bg, t, fade).catch(() => console.warn('[MARGIN] 背景暂时不可用')).then(() => {
       if (this.kind !== 'course' || !this.host.hidden) document.documentElement.classList.toggle('margin-has-bg', this.bg.el.dataset.mode !== 'off');
       this.panel.sync(this.settings);
     });
   }
 
-  private async toggleTheme(): Promise<void> {
-    const next = this.resolved() === 'dark' ? 'light' : 'dark';
+  private revealTheme(fade: number, source: SunMoon): void {
+    if (source !== this.activeTheme) return;
+    fadeTheme(this.app, fade);
+    fadeTheme(this.bgApp, fade);
+    fadeTheme(document.documentElement, fade);
+    this.applyTheme(fade);
+  }
+
+  private async selectTheme(next: BinaryTheme, source: SunMoon): Promise<void> {
+    this.activeTheme = source;
     this.settings = { ...this.settings, theme: next };
-    this.applyTheme(true);
+    this.applyTheme(0);
     try { await this.themeWriter.save(next); }
     catch {
       this.update(await loadSettings().catch(() => this.settings));

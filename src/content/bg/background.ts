@@ -109,8 +109,7 @@ export class BackgroundLayer {
       }
     });
   }
-  /** 昼夜切换的调色板插值，时长/缓动和日月按钮一致（1740ms，cubic-bezier(.65,0,.35,1)） */
-  fadeMs = 1740;
+  private fadeMs = 1740;
   private kFrom = 0; private kTo = 0; private kT0 = 0;
   private kNow(now: number): number {
     if (!this.kT0) return this.kTo;
@@ -120,9 +119,9 @@ export class BackgroundLayer {
     return this.kFrom + (this.kTo - this.kFrom) * e;
   }
 
-  apply(cfg: Background, theme: 'light' | 'dark'): Promise<void> {
+  apply(cfg: Background, theme: 'light' | 'dark', fade = 1740): Promise<void> {
     const imageRead = ++this.imageRead;
-    return this.applyConfig(cfg, theme, imageRead).catch(error => {
+    return this.applyConfig(cfg, theme, imageRead, fade).catch(error => {
       if (imageRead !== this.imageRead) return;
       this.disposeShader();
       this.el.dataset.mode = 'off';
@@ -130,13 +129,23 @@ export class BackgroundLayer {
     });
   }
 
-  private async applyConfig(cfg: Background, theme: 'light' | 'dark', imageRead: number): Promise<void> {
+  private async applyConfig(cfg: Background, theme: 'light' | 'dark', imageRead: number, fade: number): Promise<void> {
     const first = !this.cfg;
     const prevMode = this.cfg?.mode;
     this.cfg = cfg;
     const target = theme === 'dark' ? 1 : 0;
-    if (!first && theme !== this.theme && !reducedMotion() && !this.soft) { this.kFrom = this.kNow(performance.now()); this.kTo = target; this.kT0 = performance.now(); }
-    else { this.kFrom = this.kTo = target; this.kT0 = 0; }
+    if (first || theme !== this.theme) {
+      if (!first && fade > 0 && !reducedMotion() && !this.soft) {
+        const now = performance.now();
+        this.kFrom = this.kNow(now);
+        this.kTo = target;
+        this.kT0 = now;
+        this.fadeMs = fade;
+      } else {
+        this.kFrom = this.kTo = target;
+        this.kT0 = 0;
+      }
+    }
     this.theme = theme;
     this.el.dataset.mode = cfg.mode;
     this.el.style.setProperty('--bg-o', String(cfg.intensity));

@@ -428,7 +428,7 @@ for (const theme of THEMES) {
       await check('normal');
       if(await page.locator('#margin-watch-top .watch-theme').count())miss.push('compact theme retained');
       if(!await page.locator('h1.video-title').evaluate(e=>getComputedStyle(e).fontFamily.includes('Margin Sans SC')))miss.push('retained title UI changed');
-      for(let i=0;i<2;i++){await page.locator('#margin-watch-top .ts').click();await sleep(400);await check('theme');}
+      for(let i=0;i<2;i++){await page.locator('#margin-watch-top .ts').press('Space');await check('theme');}
       for(const mode of ['wide','normal']){await page.evaluate(mode=>document.querySelector('.bpx-player-container').dataset.screen=mode,mode);await sleep(300);await check(mode);}
       await page.setViewportSize({width:1024,height:900});await sleep(300);await check('narrow');
       await page.setViewportSize({width:1440,height:1000});await sleep(300);

@@ -12,23 +12,30 @@ import { saveSettings } from '../../shared/settings';
 import { h, icon, guardTyping } from '../dom';
 import { parseLrc, lyricIndex, type LyricLine } from '../music-lyrics';
 import css from './music-mode.css?inline';
+import eclipseCss from '../styles/eclipse-switch.css?inline';
 import { getJSON } from '../api/http';
 import { createVisualizer, type VisualizerMode } from './music-visualizer';
 import { MUSIC_ICONS } from './music-icons';
 import { attachGlass, glassFilters } from './liquid-glass';
 import { attachGlassInteraction } from './glass-interact';
+import { createSunMoon, type BinaryTheme } from './sun-moon';
+import { fadeTheme } from './theme-writer';
 
 type Capturable=HTMLVideoElement&{captureStream?:()=>MediaStream;mozCaptureStream?:()=>MediaStream};
 const findPlayer=()=>document.querySelector<HTMLElement>('.bpx-player-container')||document.querySelector<HTMLElement>('#bilibili-player, .bilibili-player');
 type StyleState={value:string;priority:string;applied:string};
 
 /** Listening surface: lift the existing player in place, never reparent, clone or replace its video/danmaku. */
-export function createMusicMode(onOpenChange?: (active: boolean) => void, onThemeToggle?: () => void){
+export function createMusicMode(onOpenChange: (active: boolean) => void, onThemeSelect: (theme: BinaryTheme) => void, onThemeReveal: (fade: number) => void){
   const host=h('div',{id:'margin-music',hidden:''}),root=host.attachShadow({mode:'open'});
   const app=h('div',{class:'fv-app',role:'dialog','aria-modal':'true','aria-label':'聆听模式',tabindex:'-1','data-view':'listen'});
   const button=(label:string,className='fv-button')=>h('button',{type:'button',class:className,'aria-label':label,title:label});
   const back=button('返回普通播放','fv-button fv-back');back.append(icon(MUSIC_ICONS.back),'返回视频');
-  const theme=button('切换明暗主题','fv-button fv-theme');theme.append(icon(MUSIC_ICONS.sun));
+  const theme=createSunMoon(onThemeSelect, fade => {
+    fadeTheme(app, fade);
+    onThemeReveal(fade);
+  });
+  theme.el.classList.add('fv-theme');
   const videoView=button('视频视图'),listenView=button('聆听视图');
   for(const tab of [videoView,listenView]){tab.textContent=tab===videoView?'视频':'聆听';tab.setAttribute('role','tab');tab.setAttribute('aria-selected',String(tab===listenView));}
   videoView.prepend(icon(MUSIC_ICONS.video));listenView.prepend(icon(MUSIC_ICONS.headphones));
@@ -169,10 +176,10 @@ export function createMusicMode(onOpenChange?: (active: boolean) => void, onThem
     applyPresentation();
   });
   dock.append(queueNotice);
-  app.append(artwork,h('header',{class:'fv-head'},h('div',{class:'fv-brand'},'映间',h('small',{},'聆听')),tabs,h('div',{class:'fv-tools'},queueMenu,toolsMenu,theme,back)),
+  app.append(artwork,h('header',{class:'fv-head'},h('div',{class:'fv-brand'},'映间',h('small',{},'聆听')),tabs,h('div',{class:'fv-tools'},queueMenu,toolsMenu,theme.el,back)),
     h('main',{class:'fv-main'},h('div',{class:'fv-scene'},h('section',{class:'fv-left','aria-label':'当前作品'},stage,h('div',{class:'fv-meta'},h('div',{class:'fv-info'},title,author,retryCover),spectrumPanel)),lyricsPanel),
       dock,status));
-  root.append(h('style',{},css),app);document.documentElement.append(host);guardTyping(host);
+  root.append(h('style',{},css,eclipseCss),app);document.documentElement.append(host);guardTyping(host);
   const filters=glassFilters();root.append(filters);
   const cardLayout = listeningLayout(app, { cover: stage, info: app.querySelector<HTMLElement>('.fv-info')!,
     spectrum: spectrumPanel, lyrics: lyricsPanel }, edit, reset, scheduleLayout, text => { status.textContent = text; });
@@ -501,7 +508,7 @@ export function createMusicMode(onOpenChange?: (active: boolean) => void, onThem
   const seek=(time:number)=>{if(video&&Number.isFinite(video.duration))video.currentTime=Math.max(0,Math.min(video.duration,time));};
   rewind.addEventListener('click',()=>seek((video?.currentTime||0)-10));forward.addEventListener('click',()=>seek((video?.currentTime||0)+10));progress.addEventListener('input',()=>seek(Number(progress.value)));
   repeat.addEventListener('click',()=>{if(video){video.loop=!video.loop;sync();}});mute.addEventListener('click',()=>{if(video){video.muted=!video.muted;sync();}});volume.addEventListener('input',()=>{if(video){video.volume=Number(volume.value);video.muted=false;sync();}});
-  theme.addEventListener('click',()=>{if(onThemeToggle)onThemeToggle();else{const isLight=app.classList.toggle('fv-light');app.dataset.theme=isLight?'light':'dark';selectionHost.dataset.theme=app.dataset.theme;theme.replaceChildren(icon(isLight?MUSIC_ICONS.moon:MUSIC_ICONS.sun));visual.refresh();drawSpectrum();}});spectrumButton.addEventListener('click',()=>{spectrumWanted=!spectrumWanted;spectrumLabel();if(spectrumWanted){status.textContent='原生视频与弹幕 · 播放时自动启用频谱';void startSpectrum();}else{stopSpectrum();status.textContent='原生视频与弹幕 · 频谱已关闭';}});back.addEventListener('click',close);
+  spectrumButton.addEventListener('click',()=>{spectrumWanted=!spectrumWanted;spectrumLabel();if(spectrumWanted){status.textContent='原生视频与弹幕 · 播放时自动启用频谱';void startSpectrum();}else{stopSpectrum();status.textContent='原生视频与弹幕 · 频谱已关闭';}});back.addEventListener('click',close);
   dmComposer.addEventListener('click',()=>{if(view==='video'){(queuedPlayer.frame?.contentDocument || frame)?.querySelector<HTMLElement>('.bpx-player-sending-area input:not([type=checkbox]),.bpx-player-sending-area textarea')?.focus();return;}composeDm=!composeDm;dmComposer.setAttribute('aria-expanded',String(composeDm));dmComposer.setAttribute('aria-label',composeDm?'收起弹幕输入':'展开弹幕输入');applyPresentation();});
   const syncTheme=()=>{
     const de=document.documentElement;
@@ -516,7 +523,6 @@ export function createMusicMode(onOpenChange?: (active: boolean) => void, onThem
     selectionHost.dataset.theme=app.dataset.theme;
     selectionHost.dataset.glass=glass;
     selectionHost.dataset.glassPreset=preset;
-    theme.replaceChildren(icon(isLight?MUSIC_ICONS.moon:MUSIC_ICONS.sun));
     const cs=getComputedStyle(de);
     const accent=cs.getPropertyValue(isLight?'--margin-accent-light':'--margin-accent-dark').trim()
       ||cs.getPropertyValue('--margin-primary').trim()
@@ -541,11 +547,11 @@ export function createMusicMode(onOpenChange?: (active: boolean) => void, onThem
   },true);
   for(const el of [host,selectionHost])for(const event of ['keydown','keyup','keypress'])el.addEventListener(event,e=>e.stopPropagation());
   app.addEventListener('scroll',scheduleLayout,{passive:true});addEventListener('resize',()=>{scheduleLayout();drawSpectrum();},{passive:true});document.addEventListener('fullscreenchange',onFullscreen);document.addEventListener('visibilitychange',()=>{cancelAnimationFrame(spectrumFrame);spectrumFrame=0;if(opened&&!document.hidden)sync();});addEventListener('pagehide',close);
-  return {open(){if(opened)return;if(document.fullscreenElement)return;returnFocus=(document.activeElement?.shadowRoot?.activeElement||document.activeElement) as HTMLElement;spectrumWanted=true;spectrumLabel();status.textContent='原生视频与弹幕 · 播放时自动启用频谱';opened=true;
+  return {theme,open(){if(opened)return;if(document.fullscreenElement)return;returnFocus=(document.activeElement?.shadowRoot?.activeElement||document.activeElement) as HTMLElement;spectrumWanted=true;spectrumLabel();status.textContent='原生视频与弹幕 · 播放时自动启用频谱';opened=true;
     queueEvents = new AbortController();
     window.addEventListener('storage', e => { if (e.key === queueKey || !e.key) refreshQueue(); }, {signal:queueEvents.signal});
     window.addEventListener(queueKey, refreshQueue, {signal:queueEvents.signal});
     refreshQueue();
     queueNotice.textContent = '';
-    host.hidden=false;cardLayout.open();document.documentElement.classList.add('margin-listening-bg');onOpenChange?.(true);app.scrollTop=0;syncTheme();themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-margin-theme','data-margin-glass','data-margin-glass-preset','style']});bind();for(const target of [stage,original,selectionStage,optionsPanel])ro.observe(target);layout();drawSpectrum();disposeGlass=[attachGlass(dockLens,filters,{profile:'panel'}),attachGlass(indicator,filters,{profile:'lens'}),attachGlassInteraction(dock,{ripple:false,large:true}),attachGlassInteraction(spectrumPanel,{ripple:false})];animateView();back.focus();poll=window.setInterval(bind,1000);document.addEventListener('keydown',onKey,true);},close,state:()=>({opened,video,frame,spectrum:!!analyser,view,source:sourceKind,lines:lyrics.length,crop:{...crop},picking,visualizer:spectrumShape})};
+    host.hidden=false;cardLayout.open();document.documentElement.classList.add('margin-listening-bg');onOpenChange?.(true);app.scrollTop=0;syncTheme();themeObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-margin-theme','data-margin-glass','data-margin-glass-preset','style']});bind();for(const target of [stage,original,selectionStage,optionsPanel])ro.observe(target);layout();drawSpectrum();disposeGlass=[theme.attachGlass(filters),attachGlass(dockLens,filters,{profile:'panel'}),attachGlass(indicator,filters,{profile:'lens'}),attachGlassInteraction(dock,{ripple:false,large:true}),attachGlassInteraction(spectrumPanel,{ripple:false})];animateView();back.focus();poll=window.setInterval(bind,1000);document.addEventListener('keydown',onKey,true);},close,state:()=>({opened,video,frame,spectrum:!!analyser,view,source:sourceKind,lines:lyrics.length,crop:{...crop},picking,visualizer:spectrumShape})};
 }

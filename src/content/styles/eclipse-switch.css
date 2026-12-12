@@ -1,0 +1,128 @@
+.ts *, .ts *::before, .ts *::after { box-sizing: border-box; pointer-events: none; }
+.ts {
+  --toggle-size: 16px;
+  --eclipse-track: rgb(32 29 28 / .19);
+  --eclipse-lens: rgb(25 23 22 / .18);
+  --eclipse-ink: #f1e9dd;
+  --eclipse-shadow: rgb(1 0 0 / .44);
+  --eclipse-rim: rgb(255 252 245 / .50);
+  --eclipse-radius: 999px;
+  appearance: none;
+  position: relative;
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: 5.5em;
+  height: 2.75em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  font-size: var(--toggle-size);
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+}
+[data-theme="light"] .ts {
+  --eclipse-track: rgb(244 237 228 / .24);
+  --eclipse-lens: rgb(131 118 107 / .22);
+  --eclipse-ink: #3a3027;
+  --eclipse-shadow: rgb(48 35 23 / .30);
+  --eclipse-rim: rgb(255 253 250 / .81);
+}
+.app .top .ts, .fv-app .ts { --eclipse-radius: calc(999px * var(--margin-rk, 1)); }
+.ts:focus-visible { outline: 2px solid var(--accent, #8b9cff); outline-offset: 2px; }
+.ts.dragging { cursor: grabbing; }
+.ts.moving .ts-sm, .ts.moving .ts-bloom { will-change: transform; }
+.ts > .ts-c[data-material], .ts > .ts-c {
+  position: absolute;
+  inset: .1875em 0;
+  border-radius: var(--eclipse-radius);
+  corner-shape: round;
+  background-color: var(--eclipse-track);
+  backdrop-filter: blur(.13em) saturate(1.08);
+  outline: none;
+  box-shadow: inset 0 .045em .10em #0005, 0 .12em .26em -.09em var(--eclipse-shadow);
+}
+.ts-c::before, .ts-edge::before, .ts-edge::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: max(.5px, .039em) solid transparent;
+  border-radius: inherit;
+}
+.ts-c::before {
+  border-color: var(--eclipse-rim);
+  mask-image: linear-gradient(146deg, #000 5%, #0002 34%, #0003 59%, #000 94%);
+}
+.ts-sm {
+  position: absolute;
+  left: 2.64%;
+  top: calc(50% - 1.04em);
+  width: 46.95%;
+  height: 2.08em;
+  border-radius: var(--eclipse-radius);
+  corner-shape: round;
+  box-shadow: 0 .09em .17em -.02em var(--eclipse-shadow), 0 .04em .06em #0005;
+}
+.ts-refract, .ts-edge { position: absolute; inset: 0; border-radius: inherit; }
+.ts-refract { backdrop-filter: blur(.095em) saturate(1.19); }
+.ts-edge {
+  background:
+    linear-gradient(148deg, transparent 47%, rgb(248 225 199 / .075) 50%, transparent 68%),
+    radial-gradient(ellipse 70% 70% at 20% 0%, rgb(255 248 236 / .34), transparent 72%),
+    radial-gradient(ellipse 68% 54% at 92% 103%, rgb(255 238 218 / .47), transparent 78%),
+    var(--eclipse-lens);
+  box-shadow: inset 0 .08em .19em #fffaed26, inset 0 -.12em .19em #0402005e;
+  transition: background-color 320ms ease;
+}
+.ts-edge::before {
+  border-color: #fff7ea;
+  mask-image: linear-gradient(145deg, #000 7%, #0008 24%, #0001 49%, #0004 72%, #000 95%);
+}
+.ts-edge::after {
+  inset: .046em;
+  border-color: #fff6e8a8;
+  box-shadow: inset 0 0 .085em #fff6eab3;
+  mask-image: linear-gradient(145deg, #000b, transparent 35%, transparent 69%, #000 100%);
+}
+.ts-station, .ts-glyph {
+  position: absolute;
+  display: block;
+  width: auto;
+  height: 62%;
+  overflow: visible;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.ts-station { height: 42%; color: var(--eclipse-ink); }
+.ts-station-sun { left: 26.1%; }
+.ts-station-moon { left: 73.9%; opacity: 0; }
+.ts-glyph { left: 50%; }
+.ts-corona { filter: blur(1.45px); }
+.ts-flare { filter: drop-shadow(0 0 1.6px #ffd393); }
+.ts-bloom {
+  position: absolute;
+  inset: -63% -56%;
+  background: radial-gradient(ellipse at center, #ffe1ae66, #ffe6c122 36%, transparent 69%);
+  opacity: 0;
+}
+[data-glass="flat"] .ts :is(.ts-c, .ts-refract) { backdrop-filter: none; }
+[data-glass="flat"] .ts-c { background-color: var(--eclipse-track); }
+[data-glass="flat"] .ts-edge { background: var(--eclipse-lens); }
+@media (prefers-reduced-transparency: reduce) {
+  .ts :is(.ts-c, .ts-refract) { backdrop-filter: none; }
+  .ts { --eclipse-track: #22201e; --eclipse-lens: #48423c; }
+  [data-theme="light"] .ts { --eclipse-track: #ded8d0; --eclipse-lens: #c6bdb3; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ts-edge { transition: none; }
+}
+@media (forced-colors: active) {
+  .ts-c { outline: 1px solid ButtonText; outline-offset: -1px; }
+  .ts-sm { outline: 1px solid ButtonText; }
+  .ts-glyph :is(.ts-crescent, .ts-core) { fill: ButtonText; }
+  .ts-rays { stroke: ButtonText; }
+  .ts:focus-visible { outline-color: Highlight; }
+}

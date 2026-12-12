@@ -22,7 +22,7 @@ let seq = 0;
 
 let transparencyQuery: MediaQueryList | undefined;
 
-export interface GlassOpts { blur?: number; strength?: number; sat?: string; profile?: 'lens' | 'panel' | 'gradient' }
+export interface GlassOpts { blur?: number; strength?: number; sat?: string; profile?: 'lens' | 'panel' | 'gradient'; interactive?: boolean }
 
 const rootObservers = new WeakMap<Element, { mo: MutationObserver; subs: Set<() => void> }>();
 
@@ -80,7 +80,7 @@ export function attachGlass(el: HTMLElement, filters: SVGSVGElement, o: GlassOpt
   const previous = el.style.backdropFilter;
   const previousMaterial = el.getAttribute('data-material');
   if (o.profile) el.dataset.material = o.profile;
-  const disposeInteract = (o.profile === 'lens' || o.profile === 'panel' || el.classList.contains('upload')) && !el.classList.contains('ts-c')
+  const disposeInteract = o.interactive !== false && (o.profile === 'lens' || o.profile === 'panel' || el.classList.contains('upload'))
     ? attachGlassInteraction(el, { ripple: o.profile !== 'panel' && !el.classList.contains('search') })
     : null;
   const id = `lg-${++seq}`;

@@ -10,7 +10,7 @@ import { h, icon, ICONS, setMarkup } from '../dom';
 import { HEADER_ICONS } from './header-icons';
 import { createExpandableTabs, type TabItem, type TabSpec } from './expandable-tabs';
 import { createUserMenu } from './user-menu';
-import { createSunMoon, type SunMoon } from './sun-moon';
+import { createSunMoon, type BinaryTheme, type SunMoon } from './sun-moon';
 import { attachTooltips } from './tooltip';
 import { BILI_TIGHT } from './intro/logo';
 import { liveTv } from './tv-eyes';
@@ -152,7 +152,7 @@ function commandButton(open: OpenSearch) {
 }
 
 /** 常规页面保留搜索胶囊；搜索结果页保留站点原生输入，只挂载一个次级命令按钮。 */
-export function createHeader(o: { tabs: TabItem[]; onTheme: () => void; onSearch?: OpenSearch; commandOnly?: boolean; onSettings?: () => void; msgRemind?: () => boolean; filter?: FilterRuntime }): Header {
+export function createHeader(o: { tabs: TabItem[]; onTheme: (theme: BinaryTheme) => void; onThemeReveal: (fade: number) => void; onSearch?: OpenSearch; commandOnly?: boolean; onSettings?: () => void; msgRemind?: () => boolean; filter?: FilterRuntime }): Header {
   let msgOn = o.msgRemind?.() ?? true;
   const user = h('a', { class: 'user', href: 'https://passport.bilibili.com/login', target: '_blank', rel: 'noopener' }, '登录');
   const userSlot = h('div', { class: 'um-wrap' }, user);
@@ -209,7 +209,7 @@ export function createHeader(o: { tabs: TabItem[]; onTheme: () => void; onSearch
   });
   // 屏蔽词/隐藏广告变化后，悬停列表的 60 秒缓存要失效
   o.filter?.onChange(() => popHandles.forEach((p) => p.invalidate()));
-  const sunMoon = createSunMoon(o.onTheme);
+  const sunMoon = createSunMoon(o.onTheme, o.onThemeReveal);
   const settingsBtn = o.onSettings ? createSettingsButton(o.onSettings) : null;
   const el = h('header', { class: 'top' },
     h('a', { class: 'brand', href: 'https://www.bilibili.com/', title: '首页', 'aria-label': '首页' }, tv()),
@@ -271,5 +271,5 @@ export function createHeader(o: { tabs: TabItem[]; onTheme: () => void; onSearch
 
   if (!user.classList.contains('in')) user.dataset.tip = '登录 B 站';
   attachTooltips(el);
-  return { el, sunMoon, glass: [...(command ? [] : [search]), tabsNav.el, sunMoon.glass, ...(settingsBtn ? [settingsBtn] : [])], thumb: tabsNav.thumb, setMsgRemind };
+  return { el, sunMoon, glass: [...(command ? [] : [search]), tabsNav.el, ...(settingsBtn ? [settingsBtn] : [])], thumb: tabsNav.thumb, setMsgRemind };
 }

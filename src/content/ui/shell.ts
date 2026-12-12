@@ -16,11 +16,10 @@ import { createLaterDrawer } from './drawer';
 import { createHistoryDrawer } from './history-drawer';
 import { createFavorites } from './favorites';
 import { attachPreview } from './preview';
-import type { SunMoon } from './sun-moon';
+import type { BinaryTheme, SunMoon } from './sun-moon';
 import { FilterRuntime } from '../filter-runtime';
-import { uiReducedMotion as reducedMotion } from '../motion';
 import { toast } from './controls';
-import { ThemeWriter } from './theme-writer';
+import { fadeTheme, ThemeWriter } from './theme-writer';
 import { createCommandPalette } from './command-palette';
 import { createContextMenu } from './context-menu';
 import { bindCardMenu } from './card-menu';
@@ -44,7 +43,6 @@ export class PageShell {
   private bg = new BackgroundLayer();
   private panel: SettingsPanel;
   private readonly panelMap: Record<'fav' | 'hist' | 'later', { open(): void }>;
-  private fadeTimer = 0;
   private media = matchMedia('(prefers-color-scheme: dark)');
   private themeWriter = new ThemeWriter();
 
@@ -72,7 +70,11 @@ export class PageShell {
     panels.hist = hist;
     this.panelMap = { fav, later, hist };
     this.head = createHeader({
-      onTheme: () => this.toggleTheme(),
+      onTheme: t => this.selectTheme(t),
+      onThemeReveal: fade => {
+        fadeTheme(this.app, fade);
+        this.applyTheme(fade);
+      },
       onSettings: () => this.panel.sheet.open(),
       onSearch: (q, origin) => palette.open(q, origin),
       msgRemind: () => this.settings.msgRemind,
@@ -134,30 +136,22 @@ export class PageShell {
     return t === 'auto' ? (this.media.matches ? 'dark' : 'light') : t;
   }
 
-  private applyTheme(): void {
-    const t = this.resolved();
+  private applyTheme(fade?: number): void {
+    const t = this.sunMoon.set(this.resolved());
     this.app.dataset.theme = t;
     this.app.dataset.bg = this.settings.bg.mode;
     this.app.classList.toggle('margin-reduce', this.settings.reduceMotion);
     this.app.classList.toggle('margin-ui-still', !this.settings.uiEffects);
     this.app.classList.toggle('header-static', this.settings.headerStatic);
     document.documentElement.style.background = t === 'dark' ? '#111' : '#f5f4f1';
-    this.sunMoon.set(t, !reducedMotion());
-    this.bg.apply(this.settings.bg, t)
+    this.bg.apply(this.settings.bg, t, fade)
       .catch(() => console.warn('[MARGIN] 背景暂时不可用'))
       .then(() => this.panel.sync(this.settings));
   }
 
-  private async toggleTheme(): Promise<void> {
-    const next = this.resolved() === 'dark' ? 'light' : 'dark';
-    if (!reducedMotion()) {
-      this.app.classList.add('theme-fading');
-      this.app.style.setProperty('--fade', `${this.sunMoon.duration}ms`);
-      clearTimeout(this.fadeTimer);
-      this.fadeTimer = window.setTimeout(() => this.app.classList.remove('theme-fading'), this.sunMoon.duration + 100);
-    }
+  private async selectTheme(next: BinaryTheme): Promise<void> {
     this.settings = { ...this.settings, theme: next };
-    this.applyTheme();
+    this.applyTheme(0);
     try { await this.themeWriter.save(next); }
     catch {
       this.update(await loadSettings().catch(() => this.settings));

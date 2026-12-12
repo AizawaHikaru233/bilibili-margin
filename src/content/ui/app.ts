@@ -24,7 +24,7 @@ import { shouldPlayIntro, setIntroActive } from '../intro-gate';
 import { createHeroSearch } from './hero-search';
 import { createFootprintCard } from './footprint';
 import { createWeather } from './weather';
-import type { SunMoon } from './sun-moon';
+import type { BinaryTheme, SunMoon } from './sun-moon';
 import { attachPreview } from './preview';
 import { attachRecommendationFeedback } from './recommendation-feedback';
 import { createSettingsPanel, type SettingsPanel } from './settings-panel';
@@ -36,7 +36,7 @@ import { bindCardMenu } from './card-menu';
 import { mountCardPlayback } from './card-play';
 import { createLaterDrawer } from './drawer';
 import { uiReducedMotion as reducedMotion } from '../motion';
-import { ThemeWriter } from './theme-writer';
+import { fadeTheme, ThemeWriter } from './theme-writer';
 import css from '../styles/index';
 import { mountUpdateNotice } from './update-notice';
 import { mountUpdateReminder } from './update-reminder';
@@ -56,7 +56,6 @@ export class MarginApp {
   private sentinel!: HTMLElement;
   private sunMoon!: SunMoon;
   private head!: Header;
-  private fadeTimer = 0;
   private bg = new BackgroundLayer();
   private panel!: SettingsPanel;
   private fav!: Sheet;
@@ -157,8 +156,8 @@ export class MarginApp {
     return t === 'auto' ? (this.media.matches ? 'dark' : 'light') : t;
   }
 
-  private applyTheme(): void {
-    const t = this.resolvedTheme();
+  private applyTheme(fade?: number): void {
+    const t = this.sunMoon.set(this.resolvedTheme());
     this.app.dataset.theme = t;
     this.app.dataset.bg = this.settings.bg.mode;
     this.app.dataset.cols = String(this.settings.cols || 'auto');
@@ -166,8 +165,7 @@ export class MarginApp {
     this.app.classList.toggle('margin-reduce', this.settings.reduceMotion);
     this.app.classList.toggle('margin-ui-still', !this.settings.uiEffects);
     this.app.classList.toggle('header-static', this.settings.headerStatic);
-    this.sunMoon.set(t, !reducedMotion());
-    this.bg.apply(this.settings.bg, t)
+    this.bg.apply(this.settings.bg, t, fade)
       .catch(() => console.warn('[MARGIN] 背景暂时不可用'))
       .then(() => this.panel?.sync(this.settings));
   }
@@ -299,7 +297,7 @@ export class MarginApp {
       { id: 'following', title: '看关注的 UP 的最新投稿', cat: '跳转', icon: ICONS.user, keys: ['关注', 'follow'], run: () => (this.app.querySelector('.tab[data-tab=following]') as HTMLElement)?.click() },
       { id: 'fav', title: '打开收藏夹', cat: '操作', icon: ICONS.fav, keys: ['收藏'], run: () => this.fav.open() },
       { id: 'foot', title: '看足迹', desc: '一年的 B 站热力图', cat: '跳转', icon: ICONS.heat, keys: ['热力图', '足迹'], run: () => this.showFoot() },
-      { id: 'theme', title: '切换亮色 / 暗色', cat: '操作', icon: ICONS.moon, keys: ['主题', '夜间', 'dark', 'light'], run: () => this.toggleTheme() },
+      { id: 'theme', title: '切换亮色 / 暗色', cat: '操作', icon: ICONS.moon, keys: ['主题', '夜间', 'dark', 'light'], run: () => this.sunMoon.toggle() },
       { id: 'wallpaper-studio', title: '打开动态壁纸库', desc: '管理本地视频与 Steam 431960 动态壁纸', cat: '操作', icon: ICONS.play, keys: ['壁纸', '动态壁纸', '背景', 'wallpaper', 'steam', '431960'], run: () => { void chrome.runtime.sendMessage({ margin: 'open-wallpaper-manager' }); } },
       { id: 'settings', title: '打开设置', cat: '操作', icon: ICONS.gear, keys: ['背景', '过滤', '屏蔽'], run: () => this.panel.sheet.open() },
       { id: 'top', title: '回到顶部', cat: '操作', icon: ICONS.top, run: () => this.app.scrollTo({ top: 0, behavior: 'smooth' }) },
@@ -311,7 +309,10 @@ export class MarginApp {
       { id: 'off', title: '本次回到 B 站原版', cat: '操作', icon: ICONS.exit, keys: ['原版', '关闭'], run: () => { sessionStorage.setItem('margin:off', '1'); location.reload(); } },
     ]);
     const cm = createContextMenu();
-    const head = createHeader({ onTheme: () => this.toggleTheme(), onSearch: (q, origin) => palette.open(q, origin), onSettings: () => this.panel.sheet.open(), msgRemind: () => this.settings.msgRemind, filter: this.filter, tabs: [
+    const head = createHeader({ onTheme: t => this.selectTheme(t), onThemeReveal: fade => {
+      fadeTheme(this.app, fade);
+      this.applyTheme(fade);
+    }, onSearch: (q, origin) => palette.open(q, origin), onSettings: () => this.panel.sheet.open(), msgRemind: () => this.settings.msgRemind, filter: this.filter, tabs: [
       ...SITE_LINKS,
       'separator',
       { title: '收藏', icon: ICONS.fav, run: () => this.fav.open() },
@@ -512,17 +513,9 @@ export class MarginApp {
     this.load();
   }
 
-  private async toggleTheme(): Promise<void> {
-    const next = this.resolvedTheme() === 'dark' ? 'light' : 'dark';
-    // 页面颜色按开关提供的时长淡入；滑块弹簧独立运行，避免 View Transition 冻结按钮动画。
-    if (!reducedMotion()) {
-      this.app.classList.add('theme-fading');
-      this.app.style.setProperty('--fade', `${this.sunMoon.duration}ms`);
-      clearTimeout(this.fadeTimer);
-      this.fadeTimer = window.setTimeout(() => this.app.classList.remove('theme-fading'), this.sunMoon.duration + 100);
-    }
+  private async selectTheme(next: BinaryTheme): Promise<void> {
     this.settings = { ...this.settings, theme: next };
-    this.applyTheme();
+    this.applyTheme(0);
     try { await this.themeWriter.save(next); }
     catch {
       this.update(await loadSettings().catch(() => this.settings));

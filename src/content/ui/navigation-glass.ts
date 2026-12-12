@@ -8,6 +8,7 @@ import { attachGlassInteraction } from './glass-interact';
 
 export function attachNavigationGlass(header: Header, filters: SVGSVGElement): void {
   header.glass.forEach(el => attachGlass(el, filters, { profile: 'lens' }));
+  header.sunMoon.attachGlass(filters);
   const upload = header.el.querySelector<HTMLElement>('.upload');
   if (upload) {
     // 投稿按钮本身是不透明强调色实底，挂 SVG backdrop-filter 完全不可见却白白消耗每帧 4K GPU 置换；

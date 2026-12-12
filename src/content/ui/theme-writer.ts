@@ -5,6 +5,17 @@
  */
 import { loadSettings, saveSettings, type Settings } from '../../shared/settings';
 
+const fades = new WeakMap<HTMLElement, number>();
+
+export function fadeTheme(element: HTMLElement, duration: number): void {
+  clearTimeout(fades.get(element));
+  element.classList.toggle('theme-fading', duration > 0);
+  if (duration > 0) {
+    element.style.setProperty('--fade', `${duration}ms`);
+    fades.set(element, window.setTimeout(() => element.classList.remove('theme-fading'), duration + 60));
+  }
+}
+
 /** 合并连续点击的主题写入，在最后一次保存确认前保留用户当前选择。 */
 export class ThemeWriter {
   private pending: Settings['theme'] | undefined;

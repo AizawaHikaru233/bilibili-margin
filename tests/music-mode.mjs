@@ -67,8 +67,8 @@ try {
   }, expected);
   await panel.getByRole('tab', { name: '视频视图', exact: true }).waitFor({ timeout: 3000 });
   await panel.getByRole('tab', { name: '聆听视图', exact: true }).waitFor();
-  await waitForGlassFilters(2);
-  assert.equal(await activeGlassFilters(), 2, 'dock and view indicator each own one glass filter');
+  await waitForGlassFilters(4);
+  assert.equal(await activeGlassFilters(), 4, 'dock, view indicator, eclipse track and lens each own one glass filter');
   assert.equal(await panel.locator('.mm-grid').count(), 0);
   assert(requests.some(u => u.endsWith('/pages/' + chunk)));
   results.push('the installed entry loads the new dual-view module, not the old cover/lyrics layout');
@@ -137,7 +137,14 @@ try {
   assert.equal(await page.locator('#margin-bg').locator('.bg').evaluate(el=>getComputedStyle(el).display),'none');
   assert.equal(await page.locator('#margin-bg').evaluate(el=>getComputedStyle(el).display),'block');
   results.push('image and off modes stay in sync, with an opaque base so native page content cannot bleed through');
-  await panel.getByRole('button',{name:'切换明暗主题',exact:true}).click();
+  await page.evaluate(async () => { nativeVideo.currentTime = 2; await nativeVideo.play(); });
+  const themeSwitch = panel.getByRole('switch', { name: '暗色主题', exact: true });
+  await themeSwitch.click();
+  await page.waitForFunction(() => {
+    const control = document.querySelector('#margin-music').shadowRoot.querySelector('.ts');
+    return Number(control.dataset.progress) > .34 && Number(control.querySelector('.ts-ring').style.opacity) === 1;
+  });
+  assert.equal(await page.locator('html').getAttribute('data-margin-theme'), 'dark');
   await page.waitForFunction(()=>document.documentElement.dataset.marginTheme==='light');
   assert(await panel.locator('.fv-app').evaluate(el=>el.classList.contains('fv-light')));
   // The theme paints optimistically. Wait for its pending write before updating the fixture settings.
@@ -149,11 +156,12 @@ try {
     }
   }, theme);
   await waitStoredTheme('light');
-  await panel.getByRole('button',{name:'切换明暗主题',exact:true}).click();
+  await themeSwitch.click();
   await page.waitForFunction(()=>document.documentElement.dataset.marginTheme==='dark');
   await waitStoredTheme('dark');
+  assert(await page.evaluate(() => document.querySelector('video') === nativeVideo && !nativeVideo.paused && nativeVideo.currentTime > 2));
   await setBg({mode:'fixed',shader:'ice',intensity:.8});
-  results.push('the listening theme control updates the same persisted theme used by the home page');
+  results.push('the listening eclipse switch preserves active native playback and saves the same theme used by the home page');
   await page.evaluate(() => { const area=document.createElement('div');area.className='bpx-player-sending-area';area.textContent='晚挂载的原生弹幕发送栏';nativeFrame.append(area); });
   await page.waitForFunction(() => getComputedStyle(document.querySelector('.bpx-player-sending-area')).display === 'none', undefined, { timeout: 2500 });
   await panel.getByRole('button', { name: '展开弹幕输入', exact: true }).click();
@@ -277,8 +285,8 @@ try {
   if (ordinaryBefore !== null && ordinaryAfter > ordinaryBefore) assert((await shaderTime('#margin-bg')) > resumed);
   assert.notEqual(await page.locator('.bpx-player-container').evaluate(el => getComputedStyle(el).position), 'fixed');
   await entry.click(); assert(await page.evaluate(() => nativeVideo.paused));
-  await waitForGlassFilters(2);
-  assert.equal(await activeGlassFilters(), 2, 'reopening does not accumulate glass filters');
+  await waitForGlassFilters(4);
+  assert.equal(await activeGlassFilters(), 4, 'reopening does not accumulate glass filters');
   await page.waitForFunction(() => {
     const node=document.getElementById('margin-music').shadowRoot.querySelector('[data-layout-card="cover"]');
     return parseFloat(getComputedStyle(node).getPropertyValue('--move-x')) > 100;

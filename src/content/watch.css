@@ -65,6 +65,10 @@ html.margin-skin[data-margin-theme="dark"] {
   color-scheme: dark;
 }
 html.margin-skin body { background: var(--m-canvas) !important; color: var(--m-ink); }
+html.margin-skin.theme-fading,
+html.margin-skin.theme-fading :is(body, .video-info-container, .video-title, .up-info-container) {
+  transition: background-color var(--fade) ease, color var(--fade) ease;
+}
 
 /* 顶栏：原生顶栏隐藏，换成 MARGIN 顶栏（#margin-watch-top，Shadow DOM）。
    顶栏本身透明，只有搜索框和快捷入口是玻璃；整条放行点击（见 06-watch.css 的 .app.wt），两侧空白不遮下面滚过的内容 */
