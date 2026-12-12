@@ -161,7 +161,10 @@ try{
     assert(await page.locator(`${root} .wh-log`).getByText('历史加载期间的新消息',{exact:true}).isVisible());
   });
   await check('light theme and emoji panel fit the viewport',async()=>{
-    await page.setViewportSize({width:1280,height:800});await page.locator(`${root} [aria-label^="切换到"]`).click();
+    await page.setViewportSize({ width: 1280, height: 800 });
+    const theme = page.locator(`${root} .top`).getByRole('switch');
+    await theme.click();
+    await theme.and(page.locator(`${root} .app[data-theme="light"] .top button[aria-checked="false"][data-progress="1.0000"]:not(.moving)`)).waitFor();
     await page.locator(`${root} [aria-label="选择表情"]`).click();await panel.getByRole('button',{name:'[tv_doge]',exact:true}).waitFor();
     const r=await panel.boundingBox();assert(r.x>=0&&r.y>=0&&r.x+r.width<=1281&&r.y+r.height<=801);await page.screenshot({path:join(out,'message-emojis-light.png')});
   });
