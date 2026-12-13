@@ -1,8 +1,12 @@
+/**
+ * Dyn home page FeedApp (t.bilibili.com): magazine single-column dyn feed + category tabs, with MARGIN side rails
+ * on both sides (my profile card, now-live, trending search); a "new updates" pill pops when polling finds new dyns; exported by pages/feed.ts.
+ */
 import { type BiliId } from '../../shared/json';
 import { attachPreview } from './preview';
 import { saveSettings, type Settings } from '../../shared/settings';
 import { nav } from '../api/http';
-import { account, accountStat } from '../api/account';
+import { account, accountStat, onPersonalDispose } from '../api/account';
 import { followFeed, followFeedUpdates, followings, followingLive, portal, searchFollowing, type Dyn, type FeedType, type LiveUp, type Up } from '../api/dyn';
 import { hotSearch } from '../api/search';
 import { dynCard } from './dyn';
@@ -46,6 +50,8 @@ export class FeedApp {
   private gen = 0;
   private baseline = '';
   private updateRequest: AbortController | null = null;
+  private readonly lifetime = new AbortController();
+  private fillFrame = 0;
   private newPill!: HTMLButtonElement;
   private newLabel!: HTMLElement;
   private autoButton!: HTMLButtonElement;
@@ -65,10 +71,20 @@ export class FeedApp {
     document.title = '动态 · 映间';
     const t = new URLSearchParams(location.search).get('tab');
     this.type = t === 'posts' || t === 'video' || t === 'pgc' || t === 'article' ? t : 'all';
+    const signal = this.lifetime.signal;
+    const dispose = () => {
+      this.gen++;
+      this.updateRequest?.abort();
+      cancelAnimationFrame(this.fillFrame);
+      this.lifetime.abort();
+    };
+    onPersonalDispose(dispose, { once: true, signal });
+    addEventListener('pagehide', e => { if (!e.persisted) dispose(); }, { signal });
     this.render();
   }
 
   update(s: Settings): void {
+    if (this.lifetime.signal.aborted) return;
     this.shell.update(s);
     this.shell.app.style.setProperty('--margin-dfs', `${s.dynamicSize}px`);
     this.autoButton.setAttribute('aria-checked', String(s.feedAutoRefresh));
@@ -135,14 +151,18 @@ export class FeedApp {
     s.main.append(h('div', { class: 'fd' }, left, center, this.rightAside));
     attachTabsIndicator(this.tabs);
     this.applyLayout();
-    new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) this.load(); }, { root: s.app, rootMargin: '1200px 0px' }).observe(this.sentinel);
+    const signal = this.lifetime.signal;
+    const pages = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) void this.load(); }, { root: s.app, rootMargin: '1200px 0px' });
+    pages.observe(this.sentinel);
     // 动态流同时用 compileDynFilter（含转发内容）和 FilterRuntime，条件变化后重新拉取一次
-    this.shell.filter.onChange(() => this.reload());
+    const stopFilters = this.shell.filter.onChange(() => this.reload());
     let st = 0;
-    s.app.addEventListener('scroll', () => { clearTimeout(st); st = window.setTimeout(() => this.fill(), 160); }, { passive: true });
+    s.app.addEventListener('scroll', () => { clearTimeout(st); st = window.setTimeout(() => this.fill(), 160); }, { passive: true, signal });
+    signal.addEventListener('abort', () => { pages.disconnect(); stopFilters(); clearTimeout(st); }, { once: true });
 
     this.syncHot();
     nav().then((n) => {
+      if (signal.aborted) return;
       if (!n?.isLogin) {
         this.done = true;
         left.remove();
@@ -153,13 +173,17 @@ export class FeedApp {
       this.startPolling();
       this.renderMe(left);
       this.followParent = left;
-      portal().then((p) => { this.renderUps(p.ups); this.renderLive(left, p.live, p.liveCount); this.applyLayout(); }).catch(() => { /* 头像条可缺省 */ });
+      portal().then((p) => {
+        if (signal.aborted) return;
+        this.renderUps(p.ups); this.renderLive(left, p.live, p.liveCount); this.applyLayout();
+      }).catch(() => { /* 头像条可缺省 */ });
       void this.renderFollowList(left);
       this.load();
-    }).catch(() => { refresh.disabled = false; this.load(); });
+    }).catch(() => { if (!signal.aborted) { refresh.disabled = false; void this.load(); } });
   }
 
   private startPolling(): void {
+    const signal = this.lifetime.signal;
     const poll = () => { void this.pollUpdates(); };
     let stop = every(60_000, poll);
     let hiddenAt = document.hidden ? Date.now() : 0;
@@ -171,11 +195,12 @@ export class FeedApp {
         stop = every(60_000, poll);
       }
       hiddenAt = 0;
-    });
+    }, { signal });
+    signal.addEventListener('abort', () => stop(), { once: true });
   }
 
   private async pollUpdates(): Promise<void> {
-    if (document.hidden || this.host || !this.baseline || this.loading || this.updateRequest) return;
+    if (this.lifetime.signal.aborted || document.hidden || this.host || !this.baseline || this.loading || this.updateRequest) return;
     const request = new AbortController();
     this.updateRequest = request;
     let count: number;
@@ -199,8 +224,9 @@ export class FeedApp {
   private async renderFollowList(left: HTMLElement): Promise<void> {
     if (this.followingStarted || !this.shell.settings.feedFollowList || this.shell.settings.feedLayout === 'sidebar') return;
     this.followingStarted = true;
+    const signal = this.lifetime.signal;
     const a = await account().catch(() => null);
-    if (!a || !this.shell.settings.feedFollowList) { this.followingStarted = false; return; }
+    if (signal.aborted || !a || !this.shell.settings.feedFollowList) { this.followingStarted = false; return; }
     const list = h('div', { style: 'display:flex;flex-direction:column;gap:2px;max-height:46vh;overflow:auto' });
     const more = h('button', {
       type: 'button', class: 'ghost',
@@ -225,17 +251,21 @@ export class FeedApp {
        h('span', { style: 'font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis' }, u.name));
 
     const load = async (): Promise<void> => {
-      if (loading || done) return;
+      if (signal.aborted || loading || done) return;
       loading = true; more.textContent = '加载中…';
       try {
-        const r = await followings(a.mid, ++pn, 30);
+        const r = await followings(a.mid, pn + 1, 30);
+        if (signal.aborted) return;
+        pn++;
+        list.querySelector('[data-load-error]')?.remove();
         for (const u of r.list) list.append(row(u));
         done = !r.hasMore;
         more.style.display = done ? 'none' : 'block';
         more.textContent = '加载更多';
       } catch {
-        more.style.display = 'none';
-        if (!list.children.length) list.append(h('p', { style: 'opacity:.55;font-size:12px;margin:0' }, '没取到关注列表'));
+        if (signal.aborted) return;
+        more.textContent = '加载失败，重试';
+        if (!list.children.length) list.append(h('p', { 'data-load-error': '', style: 'opacity:.55;font-size:12px;margin:0' }, '没取到关注列表'));
       } finally { loading = false; }
     };
     more.onclick = () => void load();
@@ -246,6 +276,7 @@ export class FeedApp {
     const card = h('section', { class: 'fd-card fd-me' }, h('div', { class: 'line' }), h('div', { class: 'line short' }));
     left.prepend(card);
     const [a, st] = await Promise.all([account(), accountStat().catch(() => null)]);
+    if (this.lifetime.signal.aborted) return;
     if (!a) { card.remove(); return; }
     const space = `https://space.bilibili.com/${a.mid}`;
     const stat = (n: number | undefined, label: string, href: string) => h('a', { class: 'fd-stat', href, ...ext }, h('b', {}, n == null ? '—' : fmtCount(n)), h('span', {}, label));
@@ -317,8 +348,10 @@ export class FeedApp {
       prev.disabled = row.scrollLeft <= 1;
       next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 1;
     };
-    row.addEventListener('scroll', updateScroll, { passive: true });
-    new ResizeObserver(updateScroll).observe(row);
+    const signal = this.lifetime.signal;
+    row.addEventListener('scroll', updateScroll, { passive: true, signal });
+    const size = new ResizeObserver(updateScroll);
+    size.observe(row);
     const sorted = [...ups].sort((x, y) => Number(y.fresh) - Number(x.fresh));
     const paint = (list: Up[], empty = '') => {
       row.replaceChildren(...list.map((u) => mk(u.mid, u.name, face(u.face, '', 96), u.fresh)));
@@ -328,20 +361,27 @@ export class FeedApp {
     };
     const input = h('input', { class: 'fd-ups-q', type: 'search', placeholder: '搜索', 'aria-label': '在关注里搜 UP 主' }) as HTMLInputElement;
     let qt = 0, seq = 0, me: BiliId = 0;
-    input.addEventListener('input', () => {
+    const searchCreators = () => {
       clearTimeout(qt);
+      const my = ++seq;
       const q = input.value.trim();
       if (!q) { paint(sorted); return; }
+      const current = () => my === seq && !signal.aborted;
       qt = window.setTimeout(async () => {
-        const my = ++seq;
         try {
           if (!me) me = (await account())?.mid ?? 0;
+          if (!current()) return;
           const r = me ? await searchFollowing(me, q) : [];
-          if (my === seq) paint(r, '没找到');
-        } catch { if (my === seq) paint([], '搜索失败'); }
+          if (current()) paint(r, '没找到');
+        } catch { if (current()) paint([], '搜索失败'); }
       }, 300);
-    });
-    input.addEventListener('keydown', (e) => { if (e.key === 'Escape' && input.value) { e.stopPropagation(); input.value = ''; paint(sorted); } });
+    };
+    input.addEventListener('input', searchCreators, { signal });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape' || !input.value) return;
+      e.stopPropagation(); input.value = ''; searchCreators();
+    }, { signal });
+    signal.addEventListener('abort', () => { clearTimeout(qt); size.disconnect(); }, { once: true });
     const search = h('label', { class: 'fd-up fd-ups-search', title: '在关注里搜 UP 主' }, h('span', { class: 'fd-up-all' }, icon(ICONS.search)), input);
     row.addEventListener('wheel', (e) => {
       if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || row.scrollWidth <= row.clientWidth) return;
@@ -366,7 +406,7 @@ export class FeedApp {
     this.hotBox = box;
     this.rightAside.append(box);
     const list = await hotSearch();
-    if (this.hotBox !== box) return;
+    if (this.hotBox !== box || this.lifetime.signal.aborted) return;
     if (!list.length) { box.remove(); this.hotBox = null; return; }
     box.append(h('ol', { class: 'fd-hot-list' }, ...list.slice(0, 10).map((x, i) =>
       h('li', {}, h('a', { href: `https://search.bilibili.com/all?keyword=${encodeURIComponent(x.keyword)}`, ...ext }, h('i', { class: i < 3 ? 'hot' : '' }, String(i + 1).padStart(2, '0')), h('span', {}, x.name))))));
@@ -383,6 +423,7 @@ export class FeedApp {
   }
 
   private reload(): void {
+    if (this.lifetime.signal.aborted) return;
     this.gen++;
     this.updateRequest?.abort();
     this.updateRequest = null;
@@ -395,7 +436,7 @@ export class FeedApp {
   }
 
   private async load(): Promise<void> {
-    if (this.loading || this.done || this.status.firstElementChild) return;
+    if (this.lifetime.signal.aborted || this.loading || this.done || this.status.firstElementChild) return;
     this.loading = true;
     const gen = this.gen;
     const sk = Array.from({ length: this.offset ? 1 : 3 }, () => h('article', { class: 'dy sk' }, h('div', { class: 'line short' }), h('div', { class: 'line' }), h('div', { class: 'line' })));
@@ -403,7 +444,7 @@ export class FeedApp {
     try {
       const clientFilter = this.type === 'posts' || (!!this.host && this.type !== 'all');
       const requestType: FeedType = this.host || this.type === 'posts' ? 'all' : this.type;
-      const r = await followFeed(requestType, this.offset, this.host);
+      const r = await followFeed(requestType, this.offset, this.host, this.lifetime.signal);
       if (gen !== this.gen) return;
       if (!this.offset && !this.host && r.baseline) this.baseline = r.baseline;
       // 动态里转发的视频也按标签过滤：先预热标签，再编译保留条件
@@ -434,7 +475,10 @@ export class FeedApp {
     } finally {
       if (gen === this.gen) this.loading = false;
     }
-    if (gen === this.gen) requestAnimationFrame(() => { if (gen === this.gen) this.fill(); });
+    if (gen === this.gen) {
+      cancelAnimationFrame(this.fillFrame);
+      this.fillFrame = requestAnimationFrame(() => { if (gen === this.gen) this.fill(); });
+    }
   }
 
   /** 哨兵加载完仍在视口附近时 IntersectionObserver 不会再触发，按剩余高度补查 */

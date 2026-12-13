@@ -43,6 +43,10 @@ jobs:
           node tests/dynamic-reply-pictures.mjs
           node tests/dynamic-inline-reply.mjs
           node tests/dynamic-composer-extension.mjs
+      - name: Dynamic feed author destinations
+        run: node tests/dynamic-pgc-author.mjs
+        env:
+          SMOKE_OUT: smoke-artifacts/dynamic-pgc-author
       - name: Folder pocket optics and cover-independent labels
         run: node tests/folder-pocket.mjs
         env:
@@ -115,8 +119,9 @@ jobs:
         run: node tests/dynamic-hover-preview.mjs
         env:
           SMOKE_OUT: smoke-artifacts/dynamic-hover-preview
-      - name: Favorite recovery, deferred folder rendering and App dates
+      - name: Favorite management, recovery, deferred folder rendering and App dates
         run: |
+          SMOKE_OUT=smoke-artifacts/favorites-management node tests/favorites-management.mjs
           SMOKE_OUT=smoke-artifacts/favorites-recovery node tests/favorites-recovery.mjs
           SMOKE_OUT=smoke-artifacts/favorites-offscreen node tests/favorites-offscreen.mjs
           SMOKE_OUT=smoke-artifacts/app-feed-time node tests/app-feed-time.mjs
@@ -146,7 +151,7 @@ jobs:
         run: npm run test:danmaku-jump
         env:
           SMOKE_OUT: smoke-artifacts/danmaku-jump
-      - name: Community advertisement skipping
+      - name: Bilibili ad chapter skipping
         run: npm run test:sponsor-skip
       - name: Opt-in danmaku clicks and undo
         run: npm run test:danmaku-airborne
@@ -237,6 +242,7 @@ jobs:
           SMOKE_OUT=smoke-artifacts/dynamic-replies node tests/dynamic-replies.mjs
           SMOKE_OUT=smoke-artifacts/live-rank-theme node tests/live-rank-theme.mjs
           SMOKE_OUT=smoke-artifacts/live-home-theme node tests/live-home-theme.mjs
+          SMOKE_OUT=smoke-artifacts/live-sc node tests/live-sc.mjs
           SMOKE_OUT=smoke-artifacts/dyn-vote npm run test:dyn-vote
       - name: Native share button sizing
         run: npm run test:watch-share
@@ -304,7 +310,7 @@ jobs:
         run: |
           node tests/settings-page.mjs
           node tests/navigation-layout.mjs
-          node tests/settings-dependencies.mjs
+          SMOKE_OUT=smoke-artifacts/settings-dependencies node tests/settings-dependencies.mjs
         env:
           SMOKE_OUT: smoke-artifacts/settings-page
       - name: Home search handoff, watch RTX/HDR, feed updates and ported PR regressions
@@ -340,7 +346,7 @@ jobs:
       - name: Rich message draft editing in Chromium and Firefox
         run: |
           node tests/message-editor.mjs
-          node tests/firefox-message-extension.mjs
+          SMOKE_OUT=privacy-performance/firefox-message-extension node tests/firefox-message-extension.mjs
         env:
           SMOKE_OUT: privacy-performance/message-editor
       - name: Firefox isolated content-script routes and interoperability

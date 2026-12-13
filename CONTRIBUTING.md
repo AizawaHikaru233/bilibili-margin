@@ -1,6 +1,6 @@
 # 贡献指南
 
-感谢你对 MARGIN（澳间）的关注！本项目是一个基于 TypeScript 的 Edge / Chrome / Firefox 浏览器扩展（Manifest V3），欢迎任何形式的贡献。
+感谢你对 MARGIN（映间）的关注！本项目是一个基于 TypeScript 的 Edge / Chrome / Firefox 浏览器扩展（Manifest V3），欢迎任何形式的贡献。
 
 ## 开发环境要求
 

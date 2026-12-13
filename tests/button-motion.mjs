@@ -6,7 +6,7 @@ import { chromium } from 'playwright';
 import ts from 'typescript';
 import { transformRadii } from '../scripts/radius.mjs';
 
-const out = resolve('delivery/button-motion'); mkdirSync(out, { recursive: true });
+const out = resolve(process.env.SMOKE_OUT || 'delivery/button-motion'); mkdirSync(out, { recursive: true });
 const source = path => readFileSync(path, 'utf8').replace(/^import .+;\r?\n/gm, '').replace(/export (async )?function /g, '$1function ');
 const code = ts.transpileModule(`const every=()=>()=>{};const loadSettings=async()=>({replyTree:true});const onSettingsChange=()=>{};
 ${source('src/content/ui/send-button.ts')}

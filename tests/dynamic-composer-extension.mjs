@@ -4,8 +4,8 @@ import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { installMocks } from './mocks.mjs';
-const out=resolve('delivery/dynamic-composer-extension');mkdirSync(out,{recursive:true});
-const ext=resolve('dist'),checks=[],errors=[],posts=[];let loads=0;
+const out=resolve(process.env.SMOKE_OUT || 'delivery/dynamic-composer-extension');mkdirSync(out,{recursive:true});
+const ext=resolve(process.env.SMOKE_EXT || 'dist'),checks=[],errors=[],posts=[];let loads=0;
 const ctx=await chromium.launchPersistentContext(mkdtempSync(join(tmpdir(),'margin-composer-')),{channel:'chromium',headless:true,viewport:{width:1440,height:1000},args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`]});
 try{
  await installMocks(ctx,url=>{
@@ -27,5 +27,35 @@ try{
  assert.equal(posts.filter(p=>p.url.includes('upload_bfs')).length,1);assert.equal(posts.filter(p=>p.url.includes('create/dyn')).length,1);
  const payload=JSON.parse(posts.find(p=>p.url.includes('create/dyn')).body);assert.equal(payload.dyn_req.scene,2);assert.equal(payload.dyn_req.pics.length,1);assert.equal(payload.dyn_req.content.contents[0].raw_text,'扩展内发布验证');checks.push('one sequential upload followed by one image-post request with actual source payload');
  await page.waitForTimeout(300);assert(loads>before);assert.equal(page.url(),'https://t.bilibili.com/');checks.push('success refreshes feed in place');
+ await page.getByRole('button', { name: '发动态', exact: true }).click();
+ await page.getByRole('textbox', { name: '动态内容' }).fill('销毁期间上传');
+ await page.getByLabel('添加动态图片').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jC1sAAAAASUVORK5CYII=','base64')});
+ const preview = page.locator('.dc-picture img');
+ await preview.evaluate(image => image.decode());
+ const retained = await preview.evaluate(async image => {
+   window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+   window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+   return fetch(image.src).then(response => response.ok, () => false);
+ });
+ const started = Promise.withResolvers();
+ const release = Promise.withResolvers();
+ await page.route('**/upload_bfs', async route => {
+   started.resolve();
+   await release.promise;
+   await route.fulfill({ json: { code: 0, data: { image_url: 'https://i0.hdslb.com/bfs/mock/a.png', image_width: 100, image_height: 100 } } });
+ });
+ await page.getByRole('button', { name: '发布', exact: true }).click();
+ await started.promise;
+ const revoked = await preview.evaluate(async image => {
+   document.dispatchEvent(new Event('margin:page-dispose'));
+   return fetch(image.src).then(() => false, () => true);
+ });
+ const done = page.waitForResponse(response => response.url().endsWith('/upload_bfs'));
+ release.resolve();
+ await done;
+ await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+ const published = posts.filter(post => post.url.includes('create/dyn')).length;
+ checks.push({ retained, revoked, published });
+ assert.deepEqual({ retained, revoked, published }, { retained: true, revoked: true, published: 1 });
  assert.deepEqual(errors,[]);checks.push('no extension page errors');console.log(JSON.stringify({passed:checks.length}));
 }finally{writeFileSync(join(out,'report.json'),JSON.stringify({passed:checks.length,checks,errors,scope:'Installed dist in isolated Chromium; every HTTP request fulfilled locally. No real dynamic published.'},null,2));await ctx.close();}

@@ -1,3 +1,7 @@
+/**
+ * Displays images from dynamics and private messages in a shared lightbox. Owns keyboard navigation,
+ * image prefetch, and teardown in the host Shadow DOM.
+ */
 import { h, icon, ICONS, revealInContainer } from '../dom';
 import { httpUrl } from '../../shared/url';
 import { containModalFocus } from './modal-focus';
@@ -51,16 +55,19 @@ export function openLightbox(sources: string[], start: number, root: Node): void
     if (thumbs && e.composedPath().includes(thumbs) && thumbs.scrollWidth > thumbs.clientWidth && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
     e.preventDefault();
   };
-  function close(): void {
+  const dispose = () => close(true);
+  function close(immediate = false): void {
     if (closed) return;
     closed = true;
     cancelAnimationFrame(frame);
     removeEventListener('keydown', key, true);
+    document.removeEventListener('margin:page-dispose', dispose);
     el.removeEventListener('wheel', wheel);
     el.inert = true;
     el.removeAttribute('data-open');
     releaseFocus();
-    setTimeout(() => el.remove(), 200);
+    if (immediate) el.remove();
+    else setTimeout(() => el.remove(), 200);
     cur = null;
   }
   el.addEventListener('click', (e) => { if (e.target === el || (e.target as HTMLElement).classList.contains('lb-stage')) close(); });
@@ -71,5 +78,6 @@ export function openLightbox(sources: string[], start: number, root: Node): void
   const releaseFocus = containModalFocus(el, el, close, true);
   go(i);
   const frame = requestAnimationFrame(() => { el.setAttribute('data-open', ''); shut.focus({ preventScroll: true }); });
+  document.addEventListener('margin:page-dispose', dispose, { once: true });
   cur = { close };
 }
