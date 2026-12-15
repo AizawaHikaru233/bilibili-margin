@@ -18,10 +18,19 @@ export interface CardOpts {
   inlineTime?: boolean;
 }
 
+export function watchProgress(progress: number | undefined, duration: number) {
+  if (typeof progress !== 'number') return null;
+  const ratio = progress === -1 ? 1 : duration > 0 ? progress / duration : 0;
+  if (!Number.isFinite(ratio) || ratio <= 0) return null;
+  const pct = Math.min(100, ratio * 100);
+  return h('span', { class: 'watch-progress', style: `width:${pct}%`, title: `已观看 ${Math.round(pct)}%` });
+}
+
 export function videoCard(v: Video, index: number, opts: CardOpts = {}): HTMLElement {
   const href = `https://www.bilibili.com/video/${v.bvid}`;
   const cover = h('a', { class: 'cover', href, target: '_blank', rel: 'noopener', 'aria-label': v.title },
     h('img', { src: thumb(v.cover), alt: '', loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer' }),
+    watchProgress(v.progress, v.duration),
     v.duration && !opts.hide?.has('dur') ? h('span', { class: 'dur' }, fmtDuration(v.duration)) : null,
     v.coop ? h('span', { class: 'coop', title: '多位 UP 主联合投稿' }, '合作') : null,
     // v0.51：充电专属等角标（右上角，避开左上角的「合作」）

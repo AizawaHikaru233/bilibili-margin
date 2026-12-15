@@ -2,6 +2,8 @@
  * Renders dynamic cards and their like, repost, and comment actions for the feed and personal space.
  * The author avatar and name share the destination resolved by the dynamic API adapter.
  */
+import { watchProgress } from './card';
+import { parseDurationText } from '../../shared/parse';
 import { positiveId, type BiliId } from '../../shared/json';
 import { castVote, dynCommentTarget, dynLike, dynReplies, dynReply, dynReplyLike, dynRepost, dynReserve, dynSubReplies, voteInfo, type Dyn, type DynText, type Reply, type VoteInfo } from '../api/dyn';
 import { nav } from '../api/http';
@@ -19,8 +21,19 @@ const ext = { target: '_blank', rel: 'noopener' };
 /** 动态卡 → 原始数据；屏蔽词变化时重新判断用 */
 export const dynData = new WeakMap<Element, Dyn>();
 
-function richText(text: string, parts?: DynText[]): (Node | string)[] {
+function richText(text: string, parts?: DynText[], fallback?: string): (Node | string)[] {
   return parts?.length ? parts.map((part) => {
+    if (part.pictures && fallback) {
+      const pics = part.pictures;
+      const link = h('a', { class: 'dy-picture-link', href: pics[0] || part.jump || fallback, ...ext }, part.text);
+      link.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!pics.length || e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+        e.preventDefault();
+        openLightbox(pics, 0, link.getRootNode());
+      });
+      return link;
+    }
     if (!part.emoji) return part.text;
     const emoji = h('img', { class: 'dy-emoji', src: part.emoji, alt: part.text, title: part.text,
       loading: 'lazy', decoding: 'async', referrerpolicy: 'no-referrer',
@@ -37,6 +50,7 @@ export function dynCard(d: Dyn, nested = false, withAuthor = false): HTMLElement
     const link = h('a', { class: 'dy-video', href: `https://www.bilibili.com/video/${d.video.bvid}`, ...ext },
       h('span', { class: 'dy-vcover', 'data-bvid': d.video.bvid },
         img(d.video.cover, 480, 270),
+        watchProgress(d.video.progress, parseDurationText(d.video.dur) ?? 0),
         d.badge ? h('span', { class: 'tag-charge' }, d.badge) : null,
         d.video.dur ? h('span', { class: 'dur' }, d.video.dur) : null),
       h('span', { class: 'dy-vbody' },
@@ -84,7 +98,7 @@ export function dynCard(d: Dyn, nested = false, withAuthor = false): HTMLElement
 
   // 长文折叠（GitHub #8）：按字数 / 行数判断，不读布局
   const long = !!d.text && (d.text.length > 240 || d.text.split('\n').length > 8);
-  const text = d.text ? h('p', { class: long ? 'dy-text fold' : 'dy-text' }, ...richText(d.text, d.richText)) : null;
+  const text = d.text ? h('p', { class: long ? 'dy-text fold' : 'dy-text' }, ...richText(d.text, d.richText, d.url)) : null;
   const more = long ? h('button', { type: 'button', class: 'dy-more', 'aria-expanded': 'false', onclick: (e: Event) => {
     e.stopPropagation();
     const on = text!.classList.toggle('fold');

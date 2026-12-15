@@ -25,6 +25,8 @@ html.margin-live #aside-area-vm { border-radius: var(--m-radius); overflow: hidd
    sibling. Reserve their actual height outside the scrolling viewport. */
 html.margin-live #aside-area-vm > :is(#rank-list-vm, #chat-msg-bubble-vm, #chat-control-panel-vm) { flex-shrink: 0; }
 html.margin-live #aside-area-vm > .chat-history-panel { min-height: 0; }
+/* Reserve the native input even when history has a fixed height calculated without SC. */
+html.margin-live #aside-area-vm:has(> #margin-live-sc) > .chat-history-panel { flex: 1 1 0% !important; height: auto !important; }
 html.margin-live #aside-area-vm > .chat-history-panel:has(> .chat-overlay-layer) { display: flex; flex-direction: column; }
 html.margin-live #aside-area-vm > .chat-history-panel > .chat-overlay-layer { position: relative !important; flex: none; }
 html.margin-live #aside-area-vm .chat-overlay-layer > .welcome-section-bottom { margin-top: 0 !important; }

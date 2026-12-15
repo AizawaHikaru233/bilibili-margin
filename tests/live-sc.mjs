@@ -231,6 +231,12 @@ try {
     page.locator('.chat-history-panel').boundingBox(), input.boundingBox(),
   ]);
   assert.deepEqual(panelBox, chatBox);
+  await page.locator('.chat-history-panel').evaluate(el => el.style.flex = 'none');
+  const bounds = await page.locator('#aside-area-vm').boundingBox();
+  const box = await input.boundingBox();
+  assert(box.y + box.height <= bounds.y + bounds.height, 'native chat input clipped');
+  await input.click({ trial: true, timeout: 2000 });
+  await page.locator('.chat-history-panel').evaluate(el => el.style.removeProperty('flex'));
   assert(panelBox.x >= playerBox.x + playerBox.width && panelBox.y + panelBox.height <= controlsBox.y);
   await page.screenshot({ path: join(out, 'expanded-dark.png') });
 

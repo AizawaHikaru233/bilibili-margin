@@ -4,6 +4,17 @@
 
 Entries are grouped according to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version headings link to their GitHub releases. Display versions (`version_name`) and GitHub Release titles use three-part SemVer (`X.Y.Z`). The browser-store `manifest.version` and Git tags follow a monotonically increasing `0.Y0.Z` scheme (`0.60.x` → `0.70.x`) solely for Chrome/Edge extension store upgrade ordering. Every formal release must document all user-facing changes since the previous release in both `CHANGELOG.md` and `CHANGELOG.en.md`. `npm run check:release` and the build automatically validate the release entries' format.
 
+## [v0.7.57](https://github.com/jiuyang5354/bilibili-margin/releases/tag/v0.70.57) · 2026-12-15
+
+### Added
+
+- Video covers in feeds and profile pages show available playback progress, with a full bar for completed videos. No extra history requests are made. (#338)
+
+### Fixed
+
+- Reserve space for the chat input when SC replay is present in a live room outside fullscreen. (#336)
+- Open image groups from repost text and fall back to the original post when image URLs are missing. (#337)
+
 ## [v0.7.56](https://github.com/jiuyang5354/bilibili-margin/releases/tag/v0.70.56) · 2026-12-13
 
 ### Added

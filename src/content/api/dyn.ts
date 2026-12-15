@@ -7,7 +7,7 @@ import { parseCountText, parseDurationText } from '../../shared/parse';
 import type { Video } from './feed';
 
 /** 一条动态，抽成渲染需要的最小结构 */
-export interface DynText { text: string; emoji?: string }
+export interface DynText { text: string; emoji?: string; pictures?: string[]; jump?: string }
 interface ReserveStyle {
   text?: string; disable?: number; toast?: string;
   interactive?: { popups?: string; desc?: string; confirm?: string; cancel?: string };
@@ -24,7 +24,7 @@ export interface Dyn {
   /** 点头像 / 名字去哪：普通 UP 是个人空间；剧集、合集等作者不是普通账号，取接口的 module_author.jump_url */
   authorUrl: string;
   text: string; richText?: DynText[]; title?: string;
-  video?: { bvid: string; title: string; cover: string; dur: string; play: string; danmaku?: string; desc: string; ad?: boolean };
+  video?: { bvid: string; title: string; cover: string; dur: string; progress?: number; play: string; danmaku?: string; desc: string; ad?: boolean };
   pics: string[];
   article?: { title: string; cover: string; desc: string; url: string };
   /** 直播（开播提醒 LIVE_RCMD / 直播间分享 LIVE），#4 */
@@ -48,6 +48,12 @@ export interface Dyn {
 }
 
 export const DYN_FEATURES = 'itemOpusStyle,listOnlyfans,onlyfansVote,onlyfansAssetsV2';
+function pictureUrls(pics: unknown): string[] {
+  if (!Array.isArray(pics)) return [];
+  return pics.map(p => https(typeof p === 'string' ? p : p?.img_src ?? p?.url ?? p?.src))
+    .filter(url => /^https:\/\/([a-z0-9-]+\.)*(hdslb\.com|biliimg\.com)\//i.test(url));
+}
+
 const https = (u: unknown) => httpUrl(u)?.replace(/^http:/, 'https:') ?? '';
 const cleanText = (v: unknown) => typeof v === 'string' ? v.trim() : '';
 
@@ -58,15 +64,32 @@ export function toDyn(it: any): Dyn | null {
   const opus = major.opus;
   const desc = opus?.summary?.text != null ? opus.summary : d.desc;
   const text = (desc?.text ?? '').trim();
+  const pictureLabel = /查看图片(?:[(（]\d+[)）])?$/;
   const nodes: DynText[] = (desc?.rich_text_nodes ?? []).map((n: any) => {
     const emoji = https(n.emoji?.icon_url);
-    return { text: String(n.text ?? n.orig_text ?? n.emoji?.text ?? ''),
+    const label = String(n.text ?? n.orig_text ?? n.emoji?.text ?? '');
+    if (label.match(pictureLabel)?.[0] === label && (it.orig || n.jump_url || n.pics || n.pictures || n.album)) {
+      const jump = https(n.jump_url);
+      const pictures = pictureUrls(n.pics?.pics ?? n.pics ?? n.pictures ?? n.album?.pics ?? n.album?.items);
+      if (!pictures.length) pictures.push(...pictureUrls([jump]));
+      return { text: label, pictures, jump: /^https:\/\/([\w-]+\.)*bilibili\.com\//i.test(jump) ? jump : undefined };
+    }
+    return { text: label,
       ...(n.type === 'RICH_TEXT_NODE_TYPE_EMOJI' && /^https:\/\//.test(emoji) ? { emoji } : {}) };
   });
+  let richText = nodes.length && nodes.map(n => n.text).join('').trim() === text ? nodes : undefined;
+  // Some forwards only include the picture marker. Preserve the original body and link to the post.
+  const marker = it.orig && text.match(pictureLabel)?.[0];
+  if (marker && !richText?.some(n => n.pictures)) {
+    const parts = richText && richText[richText.length - 1].text.endsWith(marker) ? [...richText] : [{ text }];
+    const prefix = parts.pop()!.text.slice(0, -marker.length);
+    if (prefix) parts.push({ text: prefix });
+    richText = [...parts, nodes.find(n => n.text === marker && n.pictures) ?? { text: marker, pictures: [] }];
+  }
   const out: Dyn = {
     id: it.id_str, type: it.type, author: a.name ?? '', face: https(a.face), mid: a.mid ?? 0, ts: a.pub_ts ?? 0, time: a.pub_time ?? '',
     authorUrl: `https://space.bilibili.com/${a.mid ?? 0}`,
-    text, richText: nodes.length && nodes.map((n) => n.text).join('').trim() === text ? nodes : undefined,
+    text, richText,
     title: opus?.title || undefined, pics: [],
     stat: { comment: s.comment?.count ?? 0, forward: s.forward?.count ?? 0, like: s.like?.count ?? 0 },
     url: `https://www.bilibili.com/opus/${it.id_str}`,
@@ -81,7 +104,7 @@ export function toDyn(it: any): Dyn | null {
   if (major.archive) {
     const v = major.archive;
     const ad = v.is_ad === true || Boolean(v.ad_info) || Boolean(v.business_info) || undefined;
-    out.video = { bvid: v.bvid, title: v.title, cover: https(v.cover), dur: v.duration_text ?? '', play: String(v.stat?.play ?? ''), danmaku: v.stat?.danmaku == null ? undefined : String(v.stat.danmaku), desc: v.desc ?? '', ad };
+    out.video = { bvid: v.bvid, title: v.title, cover: https(v.cover), progress: v.progress ?? v.history?.progress, dur: v.duration_text ?? '', play: String(v.stat?.play ?? ''), danmaku: v.stat?.danmaku == null ? undefined : String(v.stat.danmaku), desc: v.desc ?? '', ad };
     out.url = `https://www.bilibili.com/video/${v.bvid}`;
     if (!out.cmtType && !out.cmtOid && positiveId(v.aid)) { out.cmtType = 1; out.cmtOid = decimalId(v.aid); }
   }
@@ -304,7 +327,7 @@ export async function followedVideos(offset: string, signal: AbortSignal): Promi
     if (d.type !== 'DYNAMIC_TYPE_AV' || !v?.bvid || !v.title || v.ad) return [];
     return [{
       bvid: v.bvid, cid: 0, title: v.title, cover: v.cover, author: d.author, mid: d.mid, face: d.face,
-      duration: parseDurationText(v.dur) ?? 0, views: parseCountText(v.play) ?? NaN,
+      progress: v.progress, duration: parseDurationText(v.dur) ?? 0, views: parseCountText(v.play) ?? NaN,
       danmaku: parseCountText(v.danmaku) ?? NaN, pubdate: d.ts,
     }];
   });
@@ -375,7 +398,7 @@ function toReply(r: any): Reply {
   return {
     rpid: decimalId(r.rpid_str) ?? decimalId(r.rpid) ?? '', name: r.member?.uname ?? '', face: https(r.member?.avatar), mid: mid && mid.length > 15 ? mid : Number(mid ?? 0),
     text: r.content?.message ?? '',
-    pictures: (Array.isArray(r.content?.pictures) ? r.content.pictures : []).map((p: any) => https(p?.img_src)).filter((url: string) => /^https:\/\/([a-z0-9-]+\.)*(hdslb\.com|biliimg\.com)\//i.test(url)),
+    pictures: pictureUrls(r.content?.pictures),
     richText: String(r.content?.message ?? '').split(/(\[[^\]\r\n]+\])/g).filter(Boolean).map((text) => {
       const emoji = https(r.content?.emote?.[text]?.url);
       return { text, ...(/^https:\/\//.test(emoji) ? { emoji } : {}) };

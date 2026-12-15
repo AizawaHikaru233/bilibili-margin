@@ -10,6 +10,24 @@ const item = (dynamic: object = {}, basic?: object) => ({ id_str: '9000012345678
 const emoji = { type: 'RICH_TEXT_NODE_TYPE_EMOJI', text: '[开心]', emoji: { icon_url: '//i0.hdslb.com/happy.gif' } };
 beforeEach(() => vi.resetAllMocks());
 
+describe('转发图片', () => {
+  it('保留表情和无直链的图片入口，普通正文不转换', () => {
+    const desc = { text: '[开心]查看图片(2)', rich_text_nodes: [emoji, { text: '查看图片(2)', type: 'RICH_TEXT_NODE_TYPE_TEXT' }] };
+    const d = toDyn({ ...item({ desc }), orig: item({ desc: { text: '原文' } }) });
+    expect(d?.richText?.[0].emoji).toContain('happy.gif');
+    expect(d?.richText?.at(-1)).toMatchObject({ text: '查看图片(2)', pictures: [] });
+    expect(toDyn(item({ desc: { text: '查看图片(2)' } }))?.richText).toBeUndefined();
+  });
+  it('只接受可信图源或原站跳转', () => {
+    const text = '查看图片';
+    const parse = (jump_url: string) => toDyn(item({ desc: { text, rich_text_nodes: [{ text, jump_url }] } }))?.richText?.[0];
+    expect(parse('//i0.hdslb.com/a.png')?.pictures).toEqual(['https://i0.hdslb.com/a.png']);
+    expect(parse('//t.bilibili.com/123')?.jump).toBe('https://t.bilibili.com/123');
+    expect(parse('https://t.bilibili.com.invalid/a')?.jump).toBeUndefined();
+    expect(parse('javascript:void(0)')?.pictures).toEqual([]);
+  });
+});
+
 describe('直播预约操作', () => {
   it('按服务器状态更新预约按钮、说明和人数，保留字符串 ID', async () => {
     const reserve: DynReserve = { rid: '900001234567890123', title: '直播', state: 0, jump_url: '', reserve_total: 10,
