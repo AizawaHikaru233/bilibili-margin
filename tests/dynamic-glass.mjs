@@ -36,7 +36,7 @@ try {
   await worker.evaluate(async () => { await globalThis.marginLocalGlassReady; await chrome.storage.local.set({ 'margin:settings': { intro: false, theme: 'dark', glass: 'liquid', bg: { mode: 'off' } } }); });
   const page = await ctx.newPage(); page.on('pageerror', error => errors.push(error.message));
   await page.goto('https://t.bilibili.com/');
-  await page.locator('.fd-list > .dy').nth(2).waitFor();
+  await page.locator('.fd-list > .dy:not(.sk)').nth(2).waitFor();
   await check('repost picture link and existing progress', async () => {
     const link = page.getByText('查看图片(2)', { exact: true });
     assert.equal(await link.count(), 1);
