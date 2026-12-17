@@ -4,6 +4,12 @@
 
 Entries are grouped according to [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and version headings link to their GitHub releases. Display versions (`version_name`) and GitHub Release titles use three-part SemVer (`X.Y.Z`). The browser-store `manifest.version` and Git tags follow a monotonically increasing `0.Y0.Z` scheme (`0.60.x` → `0.70.x`) solely for Chrome/Edge extension store upgrade ordering. Every formal release must document all user-facing changes since the previous release in both `CHANGELOG.md` and `CHANGELOG.en.md`. `npm run check:release` and the build automatically validate the release entries' format.
 
+## [v0.7.59](https://github.com/jiuyang5354/bilibili-margin/releases/tag/v0.70.59) · 2026-12-17
+
+### Added
+
+- In the home page, top bar and search results, use the arrow keys to select a suggestion and press Tab to keep editing at the end of the completed text. This does not submit a search or save it to history. Tab keeps its usual behavior without a keyboard selection. (#341)
+
 ## [v0.7.58](https://github.com/jiuyang5354/bilibili-margin/releases/tag/v0.70.58) · 2026-12-16
 
 ### Added
